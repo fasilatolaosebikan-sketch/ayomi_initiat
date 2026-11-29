@@ -562,4 +562,29 @@ async function nwDel(id){if(!confirm('Delete this news permanently?'))return;con
 const _pn8=postNews2;postNews2=async function(e){await _pn8(e);ldNws()};
 const _ap8=admPage;admPage=async function(t){await _ap8(t);ldNws()};
 </script>
+<script>
+/* ===== v10: grants by matric number (admin upload + automatic verification) ===== */
+const parseM=t=>[...new Set(String(t||'').split(/[\s,;]+/).map(x=>x.toUpperCase().trim()).filter(Boolean))];
+async function readM(f){let t=f.elements.matrics.value||'';const file=f.elements.mfile&&f.elements.mfile.files[0];if(file)t+='\n'+await file.text();return parseM(t)}
+async function saveM(gid,list){for(let i=0;i<list.length;i+=300){const {error}=await sb.from('grant_matrics').insert(list.slice(i,i+300).map(m=>({grant_id:gid,matric_no:m})));if(error)return error}return null}
+const _grPane10=grPane;grPane=function(){let h=_grPane10();
+ h=h.replace('<label class="ck"><input type="checkbox" name="published"','<label>Allowed matric numbers (one per line or separated by commas). Leave blank to open the grant to every student of the chosen universities.<textarea name="matrics" rows="4"></textarea></label><label>Or upload a .txt / .csv file of matric numbers<input type="file" name="mfile" accept=".txt,.csv,text/plain,text/csv"></label><label class="ck"><input type="checkbox" name="published"');
+ h=h.replace('<div id="gr-l"','<form onsubmit="gmAdd(event)" style="margin-top:22px"><h3 style="font-size:1.3rem">Add matric numbers to a posted grant</h3><label>Grant<select id="gm-g" name="g" onchange="gmCount()"></select></label><p class="mut" id="gm-c"></p><label>Matric numbers (one per line or separated by commas)<textarea name="matrics" rows="4"></textarea></label><label>Or upload a .txt / .csv file<input type="file" name="mfile" accept=".txt,.csv,text/plain,text/csv"></label><button class="btn">Add matric numbers</button></form><div id="gr-l"');return h};
+async function postGr2(e){e.preventDefault();const f=e.target,x=f.elements;try{const I=JSON.parse(x.inst_names.value),M=await readM(f),o={name:x.name.value,amount:x.amount.value?Number(x.amount.value):null,max_beneficiaries:Number(x.max_beneficiaries.value||10),description:x.description.value||null,dm_info:x.dm_info.value||null,published:x.published.checked,inst_names:I.length?I:null,matric_only:M.length>0};
+ const {data,error}=await sb.from('grants').insert(o).select('id').single();if(error)throw error;
+ if(M.length){const er=await saveM(data.id,M);if(er)throw er}
+ if(x.notify.checked&&o.published)await notify('New grant: '+o.name,o.description,'#/aid');
+ cpReset(f);alert('Grant posted'+(M.length?' with '+M.length+' matric numbers.':'.'));ldV3();load();fillGm()}catch(err){alert(err.message||err)}}
+async function fillGm(){const s=document.getElementById('gm-g');if(!s)return;const {data}=await sb.from('grants').select('id,name').order('created_at',{ascending:false});s.innerHTML=(data||[]).map(g=>`<option value="${g.id}">${esc(g.name)}</option>`).join('')||'<option value="">No grants yet</option>';gmCount()}
+async function gmCount(){const s=document.getElementById('gm-g'),c=document.getElementById('gm-c');if(!s||!c||!s.value)return;const {count}=await sb.from('grant_matrics').select('grant_id',{count:'exact',head:true}).eq('grant_id',s.value);c.textContent=(count||0)+' matric number(s) on this grant'}
+async function gmAdd(e){e.preventDefault();const f=e.target,g=f.elements.g.value;if(!g)return alert('Pick a grant first.');const M=await readM(f);if(!M.length)return alert('Paste or upload some matric numbers first.');
+ const er=await saveM(g,M);if(er)return alert(er.message);const u=await sb.from('grants').update({matric_only:true}).eq('id',g);if(u.error)return alert(u.error.message);f.elements.matrics.value='';f.elements.mfile.value='';alert(M.length+' matric numbers added.');gmCount();load()}
+const _ap10=admPage;admPage=async function(t){await _ap10(t);fillGm()};
+/* student side: matric check and automatic approval */
+const _grPage10=grPage;grPage=function(id){_grPage10(id);const g=GR.find(x=>x.id===id),btn=document.querySelector(`button[onclick="applyGr('${id}')"]`);
+ if(g&&g.matric_only&&btn){const p=[...document.querySelectorAll('.box p.mut')].find(x=>x.textContent.includes('application ticket'));if(p)p.textContent='This grant is only for students on the approved list. Enter your matric number and you will be verified automatically.';
+  btn.outerHTML=`<label>Your matric number<input id="gm-in" placeholder="e.g. 21/0123" autocomplete="off"></label><button class="btn w" onclick="applyGrM('${id}')">Verify and apply</button>`}};
+async function applyGrM(id){const m=(document.getElementById('gm-in').value||'').trim();if(!m)return alert('Enter your matric number.');const {data,error}=await sb.rpc('apply_grant_matric',{p_grant:id,p_matric:m});if(error)return alert(error.message);location.hash='#/gt/'+data}
+const _gt10=gtPage;gtPage=async function(id){await _gt10(id);const st=[...document.querySelectorAll('.tk .mid b')].find(b=>b.textContent==='Approved');if(!st)return;const h=[...document.querySelectorAll('.box h3')].find(x=>x.textContent==='Next step');if(h){const p=h.parentElement.querySelector('.desc');if(p)p.textContent='You have been verified automatically. Your grant application is approved. Keep this ticket safe.';const a=h.parentElement.querySelector('a.btn');if(a)a.remove()}};
+</script>
 </body></html>
