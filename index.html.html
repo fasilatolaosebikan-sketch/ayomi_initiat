@@ -516,11 +516,11 @@ ldNt();
 </script>
 <script>
 /* ===== v7: real phone push (works when the app is closed) ===== */
-const VAPID="BF3lhXnuWEPiyzjXV6pj6adKQq6OU4H_9QYpBZI1b5w9Y4fcSf6my8y7ivhhTXqroUS2SykLve0BOmmElTdk9YA";
+const VAPID="BEGTTs1OSoHMKqnOY_18zP3LGA7F7fdnNT7zhD-BbPoXm8ZypscH0TzLCPo4FT5FjuA-iOH_Lv3TUKEMr3m4Usg";
 const b64=s=>{const p='='.repeat((4-s.length%4)%4),r=atob((s+p).replace(/-/g,'+').replace(/_/g,'/'));return Uint8Array.from([...r].map(c=>c.charCodeAt(0)))};
 async function enablePush(silent){if(!('serviceWorker'in navigator)||!('PushManager'in window)||typeof Notification==='undefined')return silent?0:alert('Phone alerts need the installed app. On iPhone: tap Share, then Add to Home Screen, and open the app from your home screen.');
  const perm=Notification.permission==='granted'?'granted':await Notification.requestPermission();if(perm!=='granted')return silent?0:alert('Notifications are blocked. Please allow them for this app in your phone settings.');
- const reg=await navigator.serviceWorker.ready;let sub=await reg.pushManager.getSubscription();if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64(VAPID)});
+ const reg=await navigator.serviceWorker.ready;let sub=await reg.pushManager.getSubscription();if(sub&&localStorage.getItem('vk')!==VAPID){await sub.unsubscribe();sub=null}localStorage.setItem('vk',VAPID);if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64(VAPID)});
  const j=sub.toJSON(),{error}=await sb.rpc('save_push',{p_endpoint:j.endpoint,p_p256dh:j.keys.p256dh,p_auth:j.keys.auth});if(!silent)alert(error?error.message:'Done! This phone will now get alerts, even when the app is closed.')}
 async function notif(){try{await enablePush()}catch(e){alert(e.message)}}
 async function pushAll(o){try{const r=await sb.functions.invoke('send-push',{body:o});return r.data?.sent}catch(e){return null}}
