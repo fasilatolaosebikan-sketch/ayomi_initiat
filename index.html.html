@@ -632,4 +632,11 @@ reveal=function(){chkRv()};
 addEventListener('scroll',chkRv,{passive:true});addEventListener('resize',chkRv);addEventListener('orientationchange',()=>setTimeout(chkRv,200));addEventListener('hashchange',()=>setTimeout(chkRv,60));
 setInterval(chkRv,350);chkRv();
 </script>
+<script>
+/* ===== v14: show exactly what send-push answered ===== */
+async function pushAll(o){PUSHERR='';try{const r=await sb.functions.invoke('send-push',{body:o});
+ if(r.error){let m=r.error.message||'Unknown error';try{const j=await r.error.context.json();m=j.error||j.message||m}catch(x){try{m=await r.error.context.text()||m}catch(y){}}PUSHERR=m;return null}
+ if(r.data&&typeof r.data.sent==='number')return r.data.sent;
+ PUSHERR='The function answered, but not with our push code. It replied: '+(typeof r.data==='string'?r.data:JSON.stringify(r.data)).slice(0,200)+'. Re-paste the send-push code and press Deploy.';return null}catch(e){PUSHERR=e.message||String(e);return null}}
+</script>
 </body></html>
