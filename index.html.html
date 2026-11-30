@@ -663,4 +663,118 @@ async function sendN(e){e.preventDefault();const f=e.target.elements,o={title:f.
  else m='Sent to '+n+' phone(s) and saved in the app.';
  alert(m);ldN()}
 </script>
+<script>
+/* ===== v17: question manager, cutoff + stages, open-now, student results ===== */
+const CUT_HTML=`<h3 style="font-size:1.6rem;margin-top:26px">Cutoff and next stage</h3><p class="mut">Choose one exam in the list above (not "All exams") first.</p><div id="cut-st" class="mut" style="margin:8px 0"></div><label>Cutoff score (students at or above this qualify)<input type="number" id="cut-v" min="0" oninput="cutPrev()"></label><p class="mut" id="cut-pv"></p><label class="ck"><input type="checkbox" id="cut-f"> End the contest here (qualified students are not sent to another exam)</label><label class="ck"><input type="checkbox" id="cut-n" checked> Notify everyone that results are out</label><button class="btn" onclick="cutPub()">Publish cutoff</button><div id="nx-box"></div>`;
+const NEXT_HTML=`<form onsubmit="mkNext(event)" style="margin-top:18px"><h3 style="font-size:1.4rem">Create the next stage</h3><label>Exam name<input name="title" required placeholder="e.g. AYOMI STEM Contest: Stage 2"></label><div class="row2"><label>Duration (minutes)<input name="minutes" type="number" value="20"></label><label>Questions per subject<input name="per_subject" type="number" value="25"></label></div><label>Instructions<textarea name="instructions" rows="2"></textarea></label><label class="ck"><input type="checkbox" name="is_open"> Open for qualified students now</label><button class="btn">Create next stage</button><p class="mut">After this, open the Exams tab, pick the new exam and upload its questions. Only students who qualified can start it.</p></form>`;
+const _resPane17=resPane;
+resPane=function(){let h=_resPane17();
+ h=h.replace('<h3 style="font-size:1.6rem;margin-top:26px">Reschedule a candidate</h3>',CUT_HTML+'<h3 style="font-size:1.6rem;margin-top:30px">Reschedule a candidate (opens immediately)</h3>');
+ h=h.replace('<div id="rs-list"></div>','<label>Exam to open<select id="rs-ex"></select></label><div id="rs-list"></div>');return h};
+async function curEx(){const v=$('#r-ex')&&$('#r-ex').value;if(!v)return null;return (await sb.from('exams').select('*').eq('id',v).single()).data}
+function cutPrev(){const p=$('#cut-pv');if(!p)return;const v=parseFloat($('#cut-v').value);if(isNaN(v)||!RES.length){p.textContent='';return}const q=RES.filter(r=>Number(r.score)>=v).length;p.textContent=q+' of '+RES.length+' students would qualify at '+v+'.'}
+async function ldCut(){const st=$('#cut-st');if(!st)return;const x=await curEx();if(!x){st.textContent='Select one exam above to set a cutoff.';$('#nx-box').innerHTML='';return}
+ let h='No cutoff published for this exam yet.';
+ if(x.cutoff_published){const {data}=await sb.from('exam_qualifiers').select('qualified').eq('exam_id',x.id),q=(data||[]).filter(r=>r.qualified).length;h='Cutoff '+x.cutoff+' is published · '+q+' qualified · '+((data||[]).length-q)+' did not · '+(x.is_final?'Contest ends here':'Contest continues');$('#cut-v').value=x.cutoff;$('#cut-f').checked=!!x.is_final}
+ st.textContent=h;cutPrev();
+ let nx='';if(x.cutoff_published&&!x.is_final){const {data}=await sb.from('exams').select('title').eq('prev_exam_id',x.id);nx=(data&&data.length)?'<p class="mut" style="margin-top:12px">Next stage already created: <b>'+esc(data.map(d=>d.title).join(', '))+'</b></p>':NEXT_HTML}
+ $('#nx-box').innerHTML=nx}
+async function cutPub(){const x=await curEx();if(!x)return alert('Select one exam in the list above first.');const v=$('#cut-v').value;if(v==='')return alert('Type the cutoff score.');
+ if(!confirm('Publish cutoff '+v+'? Students at or above it will see "Congratulations". The others will be told they did not qualify.'))return;
+ const {data,error}=await sb.rpc('admin_publish_cutoff',{p_exam:x.id,p_cutoff:Number(v),p_final:$('#cut-f').checked});if(error)return alert(error.message);
+ if($('#cut-n').checked)notify('Results are out: '+x.title,'Open the competition to see if you qualified.','#/co');
+ alert('Published. '+data.qualified+' qualified, '+data.not_qualified+' did not'+(data.skipped?' ('+data.skipped+' could not be matched to an account)':'')+'.');ldCut();ldRes()}
+async function mkNext(e){e.preventDefault();const x=await curEx(),f=e.target.elements;if(!x)return;
+ const {error}=await sb.from('exams').insert({event_id:x.event_id,title:f.title.value,minutes:+f.minutes.value||20,per_subject:+f.per_subject.value||25,instructions:f.instructions.value||null,is_open:f.is_open.checked,prev_exam_id:x.id,stage_no:(x.stage_no||1)+1});
+ if(error)return alert(error.message);alert('Next stage created. Go to the Exams tab, pick it and upload its questions.');ldCut();load()}
+const _ldRes17=ldRes;ldRes=async function(first){await _ldRes17(first);ldCut()};
+/* reschedule: open immediately */
+ldRs=async function(){const s=$('#rs-ev');if(!s)return;if(!s.options.length){const ev=(await sb.from('events').select('id,title').eq('kind','competition')).data||[];s.innerHTML=ev.map(e=>`<option value="${e.id}">${esc(e.title)}</option>`).join('')||'<option value="">No competitions yet</option>'}
+ if(!s.value){$('#rs-list').innerHTML='';return}
+ const [x,r]=await Promise.all([sb.from('exams').select('id,title,stage_no,created_at').eq('event_id',s.value).order('stage_no').order('created_at'),sb.from('event_registrations').select('id,full_name,school,exam_date').eq('event_id',s.value).order('full_name')]);
+ const xs=$('#rs-ex'),keep=xs.value;xs.innerHTML=(x.data||[]).map(e=>`<option value="${e.id}">${esc(e.title)}</option>`).join('')||'<option value="">No exam for this competition</option>';if(keep)xs.value=keep;
+ $('#rs-list').innerHTML=(r.data||[]).map(q=>`<div class="item" style="flex-wrap:wrap"><div><b>${esc(q.full_name)}</b><small>${esc(q.school||'')}${q.exam_date?' · Reopened '+new Date(q.exam_date).toLocaleString('en-NG'):''}</small></div><button class="btn sm" onclick="rsOpen('${q.id}')">Open now</button></div>`).join('')||'<p class="mut">No registrations yet.</p>'};
+async function rsOpen(id){const x=$('#rs-ex').value;if(!x)return alert('Choose the exam to open first.');
+ if(!confirm('Open this exam for this candidate right now? If they started but did not submit, they will begin again with a fresh timer.'))return;
+ const {error}=await sb.rpc('admin_open_exam_now',{p_reg:id,p_exam:x});if(error)return alert(error.message);alert('Done. The candidate can start the exam immediately.');ldRs()}
+/* question manager */
+const _examPane17=examPane;examPane=function(){return _examPane17()+`<div style="margin-top:30px"><h3 style="font-size:1.6rem">Manage uploaded questions</h3><label>Exam<select id="qm-ex" onchange="ldQm()"></select></label><div id="qm-list"></div><p class="mut">After deleting a subject, upload new questions for it above. Students who start the exam later get the new questions. Avoid deleting while students are writing.</p></div>`};
+const _ldX17=ldX;ldX=async function(){await _ldX17();fillQm()};
+var QM=[];
+async function fillQm(){const s=$('#qm-ex');if(!s)return;const keep=s.value,{data}=await sb.from('exams').select('id,title,events(title)').order('created_at',{ascending:false});
+ s.innerHTML=(data||[]).map(e=>`<option value="${e.id}">${esc((e.events&&e.events.title)||'')} · ${esc(e.title)}</option>`).join('')||'<option value="">No exams yet</option>';if(keep)s.value=keep;ldQm()}
+async function ldQm(){const s=$('#qm-ex'),el=$('#qm-list');if(!s||!el)return;if(!s.value){el.innerHTML='';return}
+ const {data,error}=await sb.rpc('admin_question_counts',{p_exam:s.value});if(error){el.innerHTML='<p class="msg">'+esc(error.message)+'</p>';return}
+ QM=data||[];const tot=QM.reduce((a,r)=>a+Number(r.n),0);
+ el.innerHTML=QM.length?QM.map((r,i)=>`<div class="item"><div><b>${esc(r.subject)}</b><small>${r.n} questions</small></div><button class="btn ghost sm" onclick="qmDel(${i})">Delete</button></div>`).join('')+`<button class="btn ghost sm" style="margin-top:10px" onclick="qmDel(-1)">Delete all ${tot} questions in this exam</button>`:'<p class="mut">No questions uploaded for this exam yet.</p>'}
+async function qmDel(i){const id=$('#qm-ex').value,sub=i>=0?QM[i].subject:null;if(!confirm(sub?'Delete all '+sub+' questions for this exam?':'Delete ALL questions in this exam?'))return;
+ let q=sb.from('exam_questions').delete().eq('exam_id',id);if(sub)q=q.eq('subject',sub);const {data,error}=await q.select('id');if(error)return alert(error.message);if(!data||!data.length)return alert('Nothing was deleted. Run the stages SQL in Supabase first.');alert(data.length+' questions deleted. You can now upload new ones.');ldQm()}
+/* student side: results, congratulations, next stage */
+const _evPage17=evPage;evPage=async function(id){await _evPage17(id);try{await stageBox(id)}catch(e){}};
+async function stageBox(id){const e=EV.find(x=>x.id===id);if(!e||e.kind!=='competition')return;
+ const xs=EX.filter(x=>x.event_id===id).sort((a,b)=>(a.stage_no||1)-(b.stage_no||1)||new Date(a.created_at)-new Date(b.created_at));if(!xs.length)return;
+ let res=[],mine=null;if(U){const [a,b]=await Promise.all([sb.rpc('my_stage_results',{p_event:id}),sb.from('event_registrations').select('id').eq('event_id',id)]);res=a.data||[];mine=(b.data||[])[0]||null}
+ const R=Object.fromEntries(res.map(r=>[r.exam_id,r]));let out='';
+ for(const x of xs){const r=R[x.id],st=(x.stage_no||1)>1;
+  if(x.prev_exam_id){const p=R[x.prev_exam_id];if(!(p&&p.qualified))continue}
+  if(r&&r.qualified)out+=`<div class="box" style="border-color:#2e7d4f"><h3>🎉 Congratulations!</h3><p>You scored <b>${r.score}/${r.total}</b> in ${esc(x.title)} and reached the cutoff (${r.cutoff}). You have qualified.${r.is_final?' This was the final stage. Thank you for taking part.':' Your next exam is below.'}</p></div>`;
+  else if(r)out+=`<div class="box"><h3>Oops, you did not qualify</h3><p>You scored <b>${r.score}/${r.total}</b> in ${esc(x.title)}. The cutoff was ${r.cutoff}, so you do not proceed. Thank you for taking part.</p></div>`;
+  if(!(r&&r.is_final&&r.qualified))out+=`<div class="box"><h3>${st?'Next stage exam':'Exam'}</h3><p class="mut" style="margin-bottom:12px">${esc(x.title)} · ${x.minutes} minutes · ${x.is_open?'Open now':'Not open yet'}</p><button class="btn w" ${x.is_open&&mine?'':'disabled'} onclick="location.hash='#/x/${x.id}'">${mine?(r?'View my result':(x.is_open?'Start exam':'Exam not open')):'Register to unlock exam'}</button></div>`}
+ const w=document.createElement('div');w.id='stg';w.innerHTML=out;
+ const old=[...document.querySelectorAll('.box h3')].find(h=>h.textContent==='Exam');
+ if(old)old.parentElement.replaceWith(w);else{const rg=[...document.querySelectorAll('.box h3')].find(h=>h.textContent==='Register');if(rg)rg.parentElement.after(w)}}
+</script>
+<script>
+/* ===== v18: cumulative leaderboard + live judged stages ===== */
+const LB_HTML=`<h3 style="font-size:1.6rem;margin-top:30px">Overall leaderboard (cumulative average)</h3><p class="mut">Each stage is turned into a percentage and averaged, like a CGPA. Students who did not proceed keep the stages they wrote.</p><label>Competition<select id="cm-ev"></select></label><label class="ck"><input type="checkbox" id="cm-sf"> Rank students who reached the furthest stage first</label><div class="btns" style="margin-bottom:12px"><button class="btn sm" onclick="ldCum()">Show overall leaderboard</button><button class="btn ghost sm" onclick="cumPdf()">Download PDF</button></div><div id="cm-list"></div>`;
+const LIVE_HTML=`<h3 style="font-size:1.6rem;margin-top:30px">Live stage scoring</h3><p class="mut">For judged stages. Only students who qualified from the previous stage appear. Give points from 0 up to the maximum for each question.</p><label>Live stage<select id="ls-ex" onchange="ldLive()"></select></label><div id="ls-list"></div>`;
+const NEXT2=`<form onsubmit="mkNext(event)" style="margin-top:18px"><h3 style="font-size:1.4rem">Create the next stage</h3><label>Stage name<input name="title" required placeholder="e.g. AYOMI STEM Contest: Stage 2"></label><label>Type of stage<select name="stage_type" onchange="nxType(this)"><option value="cbt">Written exam (upload questions)</option><option value="live">Live judging (points from the judges)</option></select></label><div id="nx-cbt" class="row2"><label>Duration (minutes)<input name="minutes" type="number" value="20"></label><label>Questions per subject<input name="per_subject" type="number" value="25"></label></div><div id="nx-live" class="row2" style="display:none"><label>Questions to score<input name="live_questions" type="number" value="1" min="1"></label><label>Maximum points per question<input name="point_max" type="number" value="5" min="1"></label></div><label>Weight in the average (1 = normal)<input name="weight" type="number" value="1" min="0.1" step="0.1"></label><label>Instructions<textarea name="instructions" rows="2"></textarea></label><label class="ck" id="nx-open"><input type="checkbox" name="is_open"> Open for qualified students now</label><button class="btn">Create next stage</button><p class="mut" id="nx-hint">Then open the Exams tab, pick the new exam and upload its questions. Only students who qualified can start it.</p></form>`;
+function nxType(s){const l=s.value==='live';$('#nx-cbt').style.display=l?'none':'';$('#nx-live').style.display=l?'':'none';$('#nx-open').style.display=l?'none':'';$('#nx-hint').textContent=l?'Then use "Live stage scoring" above to give points to the qualified students.':'Then open the Exams tab, pick the new exam and upload its questions. Only students who qualified can start it.'}
+const _resPane18=resPane;resPane=function(){return _resPane18().replace('<h3 style="font-size:1.6rem;margin-top:26px">Cutoff and next stage</h3>',LB_HTML+LIVE_HTML+'<h3 style="font-size:1.6rem;margin-top:26px">Cutoff and next stage</h3>')};
+ldCut=async function(){const st=$('#cut-st');if(!st)return;const x=await curEx();if(!x){st.textContent='Select one exam above to set a cutoff.';$('#nx-box').innerHTML='';return}
+ let h='No cutoff published for this exam yet.';
+ if(x.cutoff_published){const {data}=await sb.from('exam_qualifiers').select('qualified').eq('exam_id',x.id),q=(data||[]).filter(r=>r.qualified).length;h='Cutoff '+x.cutoff+' is published · '+q+' qualified · '+((data||[]).length-q)+' did not · '+(x.is_final?'Contest ends here':'Contest continues');$('#cut-v').value=x.cutoff;$('#cut-f').checked=!!x.is_final}
+ st.textContent=h;cutPrev();
+ let nx='';if(x.cutoff_published&&!x.is_final){const {data}=await sb.from('exams').select('title').eq('prev_exam_id',x.id);nx=(data&&data.length)?'<p class="mut" style="margin-top:12px">Next stage already created: <b>'+esc(data.map(d=>d.title).join(', '))+'</b></p>':NEXT2}
+ $('#nx-box').innerHTML=nx};
+mkNext=async function(e){e.preventDefault();const x=await curEx(),f=e.target.elements;if(!x)return;const live=f.stage_type.value==='live';
+ const o={event_id:x.event_id,title:f.title.value,minutes:+f.minutes.value||20,per_subject:+f.per_subject.value||25,instructions:f.instructions.value||null,is_open:live?false:f.is_open.checked,prev_exam_id:x.id,stage_no:(x.stage_no||1)+1,stage_type:f.stage_type.value,weight:+f.weight.value||1};
+ if(live){o.live_questions=+f.live_questions.value||1;o.point_max=+f.point_max.value||5}
+ const {error}=await sb.from('exams').insert(o);if(error)return alert(error.message);alert(live?'Live stage created. Score the qualified students under "Live stage scoring".':'Next stage created. Go to the Exams tab, pick it and upload its questions.');ldCut();fillLive();load()};
+/* leaderboard for a live exam, plus fill the new selects */
+const _ldRes18=ldRes;ldRes=async function(first){await _ldRes18(first);const x=await curEx().catch(()=>null);
+ if(x&&x.stage_type==='live'){const {data,error}=await sb.rpc('admin_exam_board',{p_exam:x.id});RES=data||[];$('#r-list').innerHTML=error?`<p class="msg">${esc(error.message)}</p>`:(RES.length?`<div class="tbl"><table><tr><th>#</th><th>Name</th><th>Code</th><th>School</th><th>Points</th></tr>${RES.map(r=>`<tr><td>${r.rank}</td><td>${esc(r.full_name)}</td><td>${esc(r.user_code)}</td><td>${esc(r.school)}</td><td><b>${r.score}/${r.total}</b></td></tr>`).join('')}</table></div>`:'<p class="mut">No points entered yet.</p>')}
+ fillCm();fillLive()};
+async function fillCm(){const s=$('#cm-ev');if(!s)return;const keep=s.value,{data}=await sb.from('events').select('id,title').eq('kind','competition').order('created_at',{ascending:false});s.innerHTML=(data||[]).map(e=>`<option value="${e.id}">${esc(e.title)}</option>`).join('')||'<option value="">No competitions</option>';if(keep)s.value=keep}
+var CUM=[];
+async function ldCum(){const id=$('#cm-ev').value;if(!id)return;const {data,error}=await sb.rpc('admin_cumulative',{p_event:id,p_stage_first:$('#cm-sf').checked});if(error){$('#cm-list').innerHTML='<p class="msg">'+esc(error.message)+'</p>';return}
+ CUM=data||[];$('#cm-list').innerHTML=CUM.length?`<div class="tbl"><table><tr><th>#</th><th>Name</th><th>Code</th><th>School</th><th>Stages</th><th>Average</th></tr>${CUM.map(r=>`<tr><td>${r.rank}</td><td>${esc(r.full_name)}</td><td>${esc(r.user_code)}</td><td>${esc(r.school)}</td><td>${(r.detail||[]).map(d=>'S'+d.stage+': '+d.pct+'%').join(' · ')}</td><td><b>${r.avg}%</b></td></tr>`).join('')}</table></div>`:'<p class="mut">No scores yet for this competition.</p>'}
+function cumPdf(){if(!window.jspdf)return alert('PDF tool is still loading. Try again.');if(!CUM.length)return alert('Show the overall leaderboard first.');const d=new window.jspdf.jsPDF();d.setFontSize(16);d.text('Ayomi Foundations - Overall Leaderboard',14,16);d.setFontSize(10);let y=28;d.text('Rank',14,y);d.text('Name',28,y);d.text('School',92,y);d.text('Stages',152,y);d.text('Average',178,y);y+=7;
+ CUM.forEach(r=>{if(y>284){d.addPage();y=16}d.text(String(r.rank),14,y);d.text(String(r.full_name||'').slice(0,34),28,y);d.text(String(r.school||'').slice(0,32),92,y);d.text(String(r.stages),152,y);d.text(r.avg+'%',178,y);y+=6.5});d.save('overall-leaderboard.pdf')}
+/* live scoring */
+var LS=[],LX=null;
+async function fillLive(){const s=$('#ls-ex');if(!s)return;const keep=s.value,{data}=await sb.from('exams').select('id,title,events(title)').eq('stage_type','live').order('created_at',{ascending:false});s.innerHTML=(data||[]).map(e=>`<option value="${e.id}">${esc((e.events&&e.events.title)||'')} · ${esc(e.title)}</option>`).join('')||'<option value="">No live stage yet</option>';if(keep)s.value=keep;ldLive()}
+async function ldLive(){const s=$('#ls-ex'),el=$('#ls-list');if(!s||!el)return;if(!s.value){el.innerHTML='';return}
+ const [x,r]=await Promise.all([sb.from('exams').select('*').eq('id',s.value).single(),sb.rpc('admin_live_roster',{p_exam:s.value})]);if(r.error){el.innerHTML='<p class="msg">'+esc(r.error.message)+'</p>';return}
+ LX=x.data;LS=r.data||[];const n=LX.live_questions||1,pm=LX.point_max||5;
+ el.innerHTML=(LS.length?LS.map((q,i)=>{const p=q.points||[];return `<div class="item" id="ls-r${i}" style="flex-wrap:wrap"><div style="min-width:150px"><b>${esc(q.name||'Candidate')}</b><small>${esc(q.code||'')} · ${esc(q.school||'')}</small></div><div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">${Array.from({length:n},(_,k)=>`<input type="number" min="0" max="${pm}" step="1" placeholder="Q${k+1}" value="${p[k]!=null?p[k]:''}" style="width:68px">`).join('')}<button class="btn sm" onclick="lsSave(${i})">Save</button></div></div>`}).join('')+`<div class="btns" style="margin-top:12px"><button class="btn ghost sm" onclick="lsSaveAll()">Save all</button><button class="btn sm" onclick="lsDone()">${LX.live_done?'Finished · update again':'Done: finish this stage'}</button></div><p class="mut">${n} question(s), up to ${pm} points each. When you press Done, the leaderboard reshuffles automatically.</p>`:'<p class="mut">No qualified students yet. Publish the cutoff of the previous stage first.</p>')}
+async function lsSave(i,quiet){const inp=[...document.querySelectorAll('#ls-r'+i+' input')],pts=inp.map(x=>Number(x.value||0));const {error}=await sb.rpc('admin_save_live',{p_exam:LX.id,p_user:LS[i].user_id,p_points:pts});if(error){alert(error.message);return false}if(!quiet)alert('Saved. Total: '+pts.reduce((a,b)=>a+b,0)+' points.');return true}
+async function lsSaveAll(quiet){for(let i=0;i<LS.length;i++){if(!(await lsSave(i,true)))return false}if(!quiet)alert('All points saved.');return true}
+async function lsDone(){if(!confirm('Finish this live stage? Students with no points will count as 0, and the overall leaderboard will update.'))return;if(!(await lsSaveAll(true)))return;const {error}=await sb.rpc('admin_finish_live',{p_exam:LX.id,p_done:true});if(error)return alert(error.message);alert('Stage finished. The leaderboard has been updated.');ldLive();ldRes();ldCum()}
+/* student page: live stages have no Start button */
+stageBox=async function(id){const e=EV.find(x=>x.id===id);if(!e||e.kind!=='competition')return;
+ const xs=EX.filter(x=>x.event_id===id).sort((a,b)=>(a.stage_no||1)-(b.stage_no||1)||new Date(a.created_at)-new Date(b.created_at));if(!xs.length)return;
+ let res=[],mine=null;if(U){const [a,b]=await Promise.all([sb.rpc('my_stage_results',{p_event:id}),sb.from('event_registrations').select('id').eq('event_id',id)]);res=a.data||[];mine=(b.data||[])[0]||null}
+ const R=Object.fromEntries(res.map(r=>[r.exam_id,r]));let out='';
+ for(const x of xs){const r=R[x.id],st=(x.stage_no||1)>1,live=x.stage_type==='live';
+  if(x.prev_exam_id){const p=R[x.prev_exam_id];if(!(p&&p.qualified))continue}
+  if(r&&r.qualified)out+=`<div class="box" style="border-color:#2e7d4f"><h3>🎉 Congratulations!</h3><p>You scored <b>${r.score}/${r.total}</b> in ${esc(x.title)} and reached the cutoff (${r.cutoff}). You have qualified.${r.is_final?' This was the final stage. Thank you for taking part.':' Your next stage is below.'}</p></div>`;
+  else if(r)out+=`<div class="box"><h3>Oops, you did not qualify</h3><p>You scored <b>${r.score}/${r.total}</b> in ${esc(x.title)}. The cutoff was ${r.cutoff}, so you do not proceed. Thank you for taking part.</p></div>`;
+  if(r&&r.is_final&&r.qualified)continue;
+  if(live)out+=`<div class="box"><h3>Next stage: live judging</h3><p class="mut">${esc(x.title)}. You qualified for this stage. Please be present when the organisers call you. The judges will score you and your result will appear here.</p></div>`;
+  else out+=`<div class="box"><h3>${st?'Next stage exam':'Exam'}</h3><p class="mut" style="margin-bottom:12px">${esc(x.title)} · ${x.minutes} minutes · ${x.is_open?'Open now':'Not open yet'}</p><button class="btn w" ${x.is_open&&mine?'':'disabled'} onclick="location.hash='#/x/${x.id}'">${mine?(r?'View my result':(x.is_open?'Start exam':'Exam not open')):'Register to unlock exam'}</button></div>`}
+ const w=document.createElement('div');w.id='stg';w.innerHTML=out;
+ const old=[...document.querySelectorAll('.box h3')].find(h=>h.textContent==='Exam');
+ if(old)old.parentElement.replaceWith(w);else{const rg=[...document.querySelectorAll('.box h3')].find(h=>h.textContent==='Register');if(rg)rg.parentElement.after(w)}};
+</script>
 </body></html>
