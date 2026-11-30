@@ -602,4 +602,34 @@ async function pushAll(o){PUSHERR='';try{const r=await sb.functions.invoke('send
 async function sendN(e){e.preventDefault();const f=e.target.elements,o={title:f.title.value,body:f.body.value||null,link:f.link.value},{error}=await sb.from('notifications').insert(o);if(error)return alert(error.message);const n=await pushAll(o);e.target.reset();
  alert(n==null?'Saved in the app, but phone push failed. Reason: '+(PUSHERR||'no reply from the send-push function'):'Sent to '+n+' phone(s) and saved in the app.');ldN()}
 </script>
+<style>
+/* ===== v13: exam page fully responsive ===== */
+.ex{height:100vh;height:100dvh;padding-top:env(safe-area-inset-top,0px);-webkit-text-size-adjust:100%;overscroll-behavior:contain}
+.ex *{box-sizing:border-box;min-width:0}
+.ex button,.ex .o{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.ex .bar{position:sticky;top:0;z-index:2;padding:10px clamp(12px,3vw,24px);flex-wrap:nowrap;gap:12px}
+.ex .bar>div:first-child{overflow:hidden}.ex .bar b,.ex .bar>div:first-child>div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
+.ex .tm{font-size:clamp(1.1rem,4.6vw,1.6rem);padding:5px 12px;flex:none}
+.ex .tabs{padding:8px clamp(10px,3vw,20px);gap:8px;-webkit-overflow-scrolling:touch;scrollbar-width:none}.ex .tabs::-webkit-scrollbar{display:none}
+.ex .tabs button{min-height:42px;padding:8px 18px;flex:none}
+.ex .body{-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:clamp(10px,2.4vw,22px);padding-bottom:24px;align-content:start;max-width:1200px;width:100%;margin:0 auto}
+.ex .q{padding:clamp(14px,3.4vw,28px)}
+.ex .q p{font-size:clamp(1rem,3.9vw,1.25rem);line-height:1.55;overflow-wrap:anywhere}
+.ex .o{min-height:56px;padding:12px 14px;font-size:clamp(.95rem,3.7vw,1.08rem);line-height:1.4;user-select:none;-webkit-user-select:none}
+.ex .o span{overflow-wrap:anywhere}.ex .o b{flex:none;width:34px;height:34px}
+.ex .nums{grid-template-columns:repeat(auto-fill,minmax(44px,1fr));gap:8px}.ex .nums button{height:44px;font-size:.95rem}
+.ex .foot{position:sticky;bottom:0;gap:10px;padding:10px clamp(10px,3vw,24px);padding-bottom:calc(10px + env(safe-area-inset-bottom,0px))}
+.ex .foot button{flex:1;min-height:50px;padding:10px 12px;font-size:1rem}
+@media(max-width:759px){.ex .body{padding-bottom:16px}}
+@media(min-width:900px){.ex .body{grid-template-columns:minmax(0,1fr) 300px;align-items:start}.ex .nav{position:sticky;top:0}.ex .foot{justify-content:center}.ex .foot button{flex:0 1 220px}}
+@media(max-height:480px) and (orientation:landscape){.ex .bar{padding:6px 14px}.ex .tabs{padding:5px 12px}.ex .tabs button{min-height:34px;padding:4px 14px}.ex .q{padding:12px}.ex .o{min-height:46px;margin-bottom:8px}.ex .foot button{min-height:42px}}
+.ex .box{width:calc(100% - 32px)}
+</style>
+<script>
+/* ===== v13: sections can never stay blank (reveal safety) ===== */
+function chkRv(){const h=innerHeight+160;document.querySelectorAll('.rv:not(.in)').forEach(n=>{const r=n.getBoundingClientRect();if(r.bottom>-120&&r.top<h)n.classList.add('in')})}
+reveal=function(){chkRv()};
+addEventListener('scroll',chkRv,{passive:true});addEventListener('resize',chkRv);addEventListener('orientationchange',()=>setTimeout(chkRv,200));addEventListener('hashchange',()=>setTimeout(chkRv,60));
+setInterval(chkRv,350);chkRv();
+</script>
 </body></html>
