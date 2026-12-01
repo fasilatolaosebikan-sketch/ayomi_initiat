@@ -841,4 +841,41 @@ async function spPage(){pg('<p class="mut">Loading...</p>');const [a,b]=await Pr
 const _route19=route;route=async function(){if(location.hash==='#/sponsors'){closeEx();$('#adm').classList.remove('on');document.body.style.overflow='';$('#home').style.display='none';$('#pg').style.display='block';scrollTo(0,0);return spPage()}return _route19()};
 ldStrip();if(location.hash==='#/sponsors')route();
 </script>
+<script>
+/* ===== v20: ticket table filter + delete, connection badge ===== */
+var RGF='all',RGQ='',RGD=[];
+async function ldRegs(){const el=$('#a-regs');if(!el)return;const {data,error}=await sb.from('event_registrations').select('*,events(title)').order('created_at',{ascending:false});if(error){el.innerHTML='<p class="msg">'+esc(error.message)+'</p>';return}RGD=data||[];drawRegs()}
+function drawRegs(){const el=$('#a-regs');if(!el)return;const pend=RGD.filter(r=>r.status!=='paid').length,paid=RGD.length-pend,q=RGQ.trim().toLowerCase();
+ const list=RGD.filter(r=>(RGF==='all'||(RGF==='paid'?r.status==='paid':r.status!=='paid'))&&(!q||[r.full_name,r.code,r.phone,r.school].some(v=>String(v||'').toLowerCase().includes(q))));
+ const chip=(k,l,n)=>`<button class="chip${RGF===k?' on':''}" onclick="RGF='${k}';drawRegs()">${l} (${n})</button>`;
+ el.innerHTML=`<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">${chip('all','All',RGD.length)}${chip('pending','Pending payment',pend)}${chip('paid','Paid',paid)}</div><input id="rg-q" placeholder="Search name, code, phone or school" value="${esc(RGQ)}" oninput="RGQ=this.value;drawRegs();const i=$('#rg-q');i.focus();i.setSelectionRange(i.value.length,i.value.length)" style="margin-bottom:12px"><div class="tbl"><table><tr><th>Event</th><th>Name</th><th>School</th><th>Class</th><th>Phone</th><th>Code</th><th>Checked in</th><th>Status</th><th>Action</th></tr>${list.map(r=>`<tr><td>${esc(r.events&&r.events.title)}</td><td>${esc(r.full_name)}</td><td>${esc(r.school)}</td><td>${esc(r.class_level)}</td><td>${esc(r.phone)}</td><td>${esc(r.code)}</td><td>${r.checked_in_at?'Yes':'No'}</td><td><button class="btn ghost sm" onclick="upd('event_registrations','${r.id}',{status:'${r.status==='paid'?'pending':'paid'}'})">${esc(r.status)}</button></td><td><button class="btn ghost sm" style="color:#ff9a9a;border-color:#ff9a9a66" onclick="regDel('${r.id}')">Delete</button></td></tr>`).join('')||'<tr><td colspan="9" class="mut">Nothing here.</td></tr>'}</table></div>`}
+async function regDel(id){const r=RGD.find(x=>x.id===id);if(!r)return;if(!confirm('Delete '+(r.full_name||'this person')+'\'s registration and ticket ('+(r.code||'')+')? This cannot be undone.'))return;
+ const {data,error}=await sb.from('event_registrations').delete().eq('id',id).select('id');if(error)return alert(error.message);if(!data||!data.length)return alert('Nothing was deleted. Run the delete permission SQL in Supabase first.');toast('Deleted');ldRegs()}
+const _ldAdm20=ldAdm;ldAdm=async function(){await _ldAdm20();await ldRegs()};
+/* connection badge: speed, quality, safe refresh (also during exams) */
+removeEventListener('pagehide',autoSub);
+const _inExam21=inExam;var _hidAt=0;
+inExam=function(){return !window.__refreshing&&_hidAt>0&&Date.now()-_hidAt>=300&&_inExam21()};
+document.addEventListener('visibilitychange',()=>{if(document.hidden){_hidAt=Date.now();setTimeout(()=>{if(document.hidden&&_hidAt)autoSub()},320)}else{if(_hidAt&&Date.now()-_hidAt>=300)autoSub();_hidAt=0}});
+(function(){const d=document.createElement('div');d.id='net';d.title='Internet quality. Tap the arrow to refresh safely.';
+ d.style.cssText='position:fixed;left:10px;bottom:calc(84px + env(safe-area-inset-bottom,0px));z-index:75;display:flex;align-items:center;gap:8px;padding:5px 7px 5px 12px;border-radius:99px;background:#120e18f2;border:1px solid var(--gold);font-size:12px;color:var(--tx);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)';
+ d.innerHTML='<i id="net-d" style="width:9px;height:9px;border-radius:50%;background:#888"></i><span id="net-t" style="cursor:pointer">Checking…</span><button id="net-r" aria-label="Refresh" style="border:0;background:#ffffff14;color:var(--tx);border-radius:50%;width:28px;height:28px;font-size:16px;line-height:1;cursor:pointer">↻</button>';
+ document.body.appendChild(d);const st=document.createElement('style');st.textContent='body:has(#ex.on) #net{bottom:calc(86px + env(safe-area-inset-bottom,0px))}body:has(#ex.on) .ex .body{padding-bottom:78px}';document.head.appendChild(st);
+ let ms=null,mb=null,busy=false;
+ function show(){const dot=document.getElementById('net-d'),t=document.getElementById('net-t');if(!navigator.onLine||ms===null){dot.style.background='#e5484d';t.textContent=navigator.onLine?'No internet':'Offline';d.title='No connection';return}
+  let q;if(mb==null)q=ms<400?2:ms<1200?1:0;else{const s=(ms<300?2:ms<900?1:0)+(mb>=3?2:mb>=0.8?1:0);q=s>=4?2:s>=2?1:0}
+  dot.style.background=['#e5484d','#f5a524','#30a46c'][q];t.textContent=['Poor','Fair','Good'][q]+(mb!=null?' · '+(mb>=10?Math.round(mb):mb.toFixed(1))+' Mbps':' · '+ms+'ms');d.title='Speed '+(mb!=null?mb.toFixed(1)+' Mbps':'?')+' · reply time '+ms+' ms. Tap the words to test again.'}
+ async function ping(){if(document.hidden)return;if(!navigator.onLine){ms=null;show();return}const s=performance.now();try{const r=await sb.from('news').select('id').limit(1);if(r.error&&/fetch|network|load failed/i.test(r.error.message||'')){ms=null}else ms=Math.round(performance.now()-s)}catch(e){ms=null}show()}
+ async function speed(){if(busy||document.hidden||!navigator.onLine)return;busy=true;try{const s=performance.now(),r=await fetch(location.pathname+'?spd='+Date.now(),{cache:'no-store'}),rd=r.body.getReader();let first=null,n=0,n1=0;while(n<150000){const {done,value}=await rd.read();if(done)break;if(first===null){first=performance.now();n+=value.length;continue}n+=value.length;n1+=value.length}rd.cancel();const t=performance.now();mb=n1>20000?n1*8/((t-first)/1000)/1e6:n*8/((t-s)/1000)/1e6}catch(e){mb=null}busy=false;show()}
+ async function all(){await ping();speed()}
+ document.getElementById('net-t').onclick=all;
+ document.getElementById('net-r').onclick=async function(){const b=this;b.disabled=true;b.textContent='…';window.__refreshing=true;
+  try{if(typeof X!=='undefined'&&X&&!X.sub){toast('Saving your progress…');try{localStorage[LK(X.id)]=JSON.stringify(X.a)}catch(e){}await Promise.race([sync(),new Promise(r=>setTimeout(r,4000))])}}catch(e){}
+  location.reload()};
+ addEventListener('online',all);addEventListener('offline',()=>{ms=null;show()});
+ setInterval(ping,12000);
+ setInterval(()=>{if(!(typeof X!=='undefined'&&X&&$('#ex')&&$('#ex').classList.contains('on')))speed()},90000);
+ setInterval(()=>{const inEx=typeof X!=='undefined'&&X&&$('#ex')&&$('#ex').classList.contains('on');if(inEx&&Date.now()-(window.__ls||0)>180000){window.__ls=Date.now();speed()}},20000);
+ all()})();
+</script>
 </body></html>
